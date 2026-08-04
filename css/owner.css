@@ -475,3 +475,66 @@ body {
 @media (max-width: 768px) {
   .dashboard-cards { grid-template-columns: 1fr; }
 }
+
+/* =============================================
+   EMPLOYEE SEARCH TAB
+   ============================================= */
+#tab-empsearch .section-card { max-width: 100%; }
+
+.emp-search-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.emp-search-row .form-input { flex: 1; min-width: 220px; margin: 0; }
+
+.btn-secondary {
+  background: #eef0f4;
+  color: var(--muted);
+  border: none;
+  padding: 11px 20px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: background 0.15s;
+}
+.btn-secondary:hover { background: #e2e5ea; }
+
+.emp-detail { margin-top: 20px; }
+
+.emp-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.emp-summary .box {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.emp-summary .box .l {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-weight: 600;
+}
+.emp-summary .box .v {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 4px;
+  color: var(--text);
+}
+
+.detail-section h4 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 18px 0 10px;
+  color: var(--indigo);
+}
