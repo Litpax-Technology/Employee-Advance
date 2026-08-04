@@ -52,6 +52,23 @@
   .loading-msg{text-align:center;padding:40px;color:var(--muted);font-size:14px;}
   .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--red);color:#fff;padding:12px 20px;border-radius:10px;font-size:14px;z-index:100;box-shadow:0 10px 30px rgba(0,0,0,.2);}
   @media(max-width:600px){ body{padding:14px;} .chart-card .cwrap{height:240px;} }
+  .search-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:var(--shadow);margin-bottom:22px;}
+  .search-card h3{font-size:15px;font-weight:600;margin-bottom:14px;}
+  .search-row{display:flex;gap:10px;flex-wrap:wrap;}
+  .search-row input{flex:1;min-width:220px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:14px;color:var(--text);}
+  .search-row input:focus{outline:none;border-color:var(--accent);}
+  .clear-btn{background:#eef0f4;color:var(--muted);border:none;padding:9px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;}
+  .emp-detail{margin-top:20px;}
+  .emp-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:8px;}
+  .emp-summary .box{background:#f6f9fc;border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .emp-summary .box .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;}
+  .emp-summary .box .v{font-size:18px;font-weight:700;margin-top:4px;}
+  .detail-section h4{font-size:14px;font-weight:600;margin:16px 0 10px;}
+  .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+  .pill.approved{background:#C8E6C9;color:#0e6b3f;}
+  .pill.pending{background:#FFF9C4;color:#8a6d00;}
+  .pill.rejected{background:#FFCDD2;color:#a11;}
+  .pill.partial{background:#FFE0B2;color:#8a5200;}
 </style>
 </head>
 <body>
@@ -69,6 +86,17 @@
     <div class="kpi recovered"><span class="icon">&#9989;</span><div class="label">Total Recovered</div><div class="value" id="kpiRecovered">&#8377;0</div></div>
     <div class="kpi pending"><span class="icon">&#9203;</span><div class="label">Pending Balance</div><div class="value" id="kpiPending">&#8377;0</div></div>
     <div class="kpi emp"><span class="icon">&#128101;</span><div class="label">Employees with Balance</div><div class="value" id="kpiEmp">0</div></div>
+  </div>
+  <!-- EMPLOYEE SEARCH -->
+  <div class="search-card">
+    <h3>&#128269; Employee Search &mdash; Advance &amp; Deposit History</h3>
+    <div class="search-row">
+      <input list="empList" id="empSearch" placeholder="Employee ID ya naam type karo..." autocomplete="off" />
+      <datalist id="empList"></datalist>
+      <button class="refresh" onclick="searchEmployee()">Search</button>
+      <button class="clear-btn" onclick="clearSearch()">Clear</button>
+    </div>
+    <div id="empDetail" class="emp-detail hidden"></div>
   </div>
 
   <div class="chart-grid">
@@ -101,7 +129,7 @@
 /* ============================================================
    YAHAN APNA GOOGLE APPS SCRIPT (GAS) URL PASTE KARO
    ============================================================ */
-const GAS_URL = "https://script.google.com/macros/s/AKfycbx76cW082FnZ7Q0iX3oYamPw_I5uS_OwcT7fXjK8PCXfQQfR7lO7YtnDhH3GyBPk5_Q/exec";
+const GAS_URL = "https://script.google.com/macros/s/AKfycbyx4rT1fNmSHyIxY825xrTN0Shm8szFhm5c84xJRCoqLEN7MJBHDErezSiPMOkNdG5f/exec";
 /* ============================================================ */
 
 let charts = {};
@@ -179,6 +207,7 @@ function render(rows) {
     scales:{ x:{ beginAtZero:true, ticks:{ callback:v => "\u20B9" + fmtNum(v) } } }
   });
 
+  buildEmpDatalist(rows);
   renderTable(rows);
 }
 
@@ -223,6 +252,113 @@ function showToast(msg) {
   t.classList.remove("hidden");
   setTimeout(() => t.classList.add("hidden"), 4000);
 }
+
+/* ===== EMPLOYEE SEARCH ===== */
+let ALL_ROWS = [];
+
+function buildEmpDatalist(rows) {
+  ALL_ROWS = rows;
+  document.getElementById("empList").innerHTML =
+    rows.map(r => '<option value="' + r.empId + ' \u2014 ' + r.empName + '"></option>').join("");
+}
+
+function resolveEmpId(raw) {
+  raw = (raw || "").trim();
+  if (!raw) return null;
+  const first = raw.split("\u2014")[0].trim();
+  let row = ALL_ROWS.find(r => String(r.empId).trim().toLowerCase() === first.toLowerCase());
+  if (row) return row.empId;
+  row = ALL_ROWS.find(r => String(r.empId).trim().toLowerCase() === raw.toLowerCase());
+  if (row) return row.empId;
+  row = ALL_ROWS.find(r => String(r.empName).trim().toLowerCase() === raw.toLowerCase());
+  if (row) return row.empId;
+  row = ALL_ROWS.find(r => String(r.empName).toLowerCase().includes(raw.toLowerCase()));
+  return row ? row.empId : null;
+}
+
+async function searchEmployee() {
+  const empId = resolveEmpId(document.getElementById("empSearch").value);
+  if (!empId) { showToast("Employee nahi mila."); return; }
+  const detail = document.getElementById("empDetail");
+  detail.classList.remove("hidden");
+  detail.innerHTML = '<div class="loading-msg">Loading history...</div>';
+  try {
+    const res = await fetch(GAS_URL + "?action=getEmployeeDetail&empId=" + encodeURIComponent(empId));
+    const data = await res.json();
+    if (!data.success) { showToast("History load nahi hui."); return; }
+    renderEmpDetail(data);
+  } catch (err) {
+    showToast("Server error.");
+    detail.innerHTML = '<div class="loading-msg">Error loading history.</div>';
+  }
+}
+
+function renderEmpDetail(d) {
+  const s = d.summary || {}, reqs = d.requests || [], recs = d.recovery || [];
+  const detail = document.getElementById("empDetail");
+
+  const summaryHTML =
+    '<div class="emp-summary">' +
+    '<div class="box"><div class="l">Employee</div><div class="v">' + (s.empName || "\u2014") + '</div></div>' +
+    '<div class="box"><div class="l">Emp ID</div><div class="v">' + (s.empId || "\u2014") + '</div></div>' +
+    '<div class="box"><div class="l">Department</div><div class="v">' + (s.dept || "\u2014") + '</div></div>' +
+    '<div class="box"><div class="l">Total Advance</div><div class="v">\u20B9' + fmtNum(s.totalTaken) + '</div></div>' +
+    '<div class="box"><div class="l">Recovered</div><div class="v">\u20B9' + fmtNum(s.totalRecovered) + '</div></div>' +
+    '<div class="box"><div class="l">Balance Due</div><div class="v" style="color:' +
+      ((parseFloat(s.balanceDue) || 0) > 0 ? 'var(--amber)' : 'var(--green)') + '">\u20B9' + fmtNum(s.balanceDue) + '</div></div>' +
+    '</div>';
+
+  let advHTML = '<div class="detail-section"><h4>&#128176; Advance Liya (Requests)</h4>';
+  if (reqs.length) {
+    advHTML += '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+      '<th>Req ID</th><th>Date</th><th class="num">Requested</th><th class="num">Approved</th><th>Status</th><th>Reason</th>' +
+      '</tr></thead><tbody>' +
+      reqs.map(r =>
+        '<tr><td>' + r.requestId + '</td><td>' + fmtDate(r.timestamp) + '</td>' +
+        '<td class="num">\u20B9' + fmtNum(r.amountRequested) + '</td>' +
+        '<td class="num">' + (r.approvedAmount !== "" && r.approvedAmount != null ? '\u20B9' + fmtNum(r.approvedAmount) : '\u2014') + '</td>' +
+        '<td>' + statusPill(r.status) + '</td><td>' + (r.reason || "\u2014") + '</td></tr>'
+      ).join("") + '</tbody></table></div>';
+  } else { advHTML += '<div class="loading-msg">Koi advance request nahi.</div>'; }
+  advHTML += '</div>';
+
+  let depHTML = '<div class="detail-section"><h4>&#9989; Deposit / Recovery</h4>';
+  if (recs.length) {
+    depHTML += '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+      '<th>Rec ID</th><th>Date</th><th class="num">Amount Paid</th><th>Payment Type</th><th>Against Req</th><th>Remarks</th>' +
+      '</tr></thead><tbody>' +
+      recs.map(r =>
+        '<tr><td>' + r.recoveryId + '</td><td>' + fmtDate(r.date) + '</td>' +
+        '<td class="num">\u20B9' + fmtNum(r.amountPaid) + '</td>' +
+        '<td>' + (r.paymentType || "\u2014") + '</td><td>' + (r.requestId || "\u2014") + '</td>' +
+        '<td>' + (r.remarks || "\u2014") + '</td></tr>'
+      ).join("") + '</tbody></table></div>';
+  } else { depHTML += '<div class="loading-msg">Koi deposit nahi hua abhi.</div>'; }
+  depHTML += '</div>';
+
+  detail.innerHTML = summaryHTML + advHTML + depHTML;
+}
+
+function statusPill(s) {
+  s = String(s || "").trim();
+  const cls = { "Approved":"approved", "Pending":"pending", "Rejected":"rejected", "Partial Approved":"partial" }[s] || "pending";
+  return '<span class="pill ' + cls + '">' + (s || "\u2014") + '</span>';
+}
+
+function fmtDate(d) {
+  if (!d) return "\u2014";
+  const dt = new Date(d);
+  return isNaN(dt) ? d : dt.toLocaleDateString("en-IN", { day:"2-digit", month:"short", year:"numeric" });
+}
+
+function clearSearch() {
+  document.getElementById("empSearch").value = "";
+  const detail = document.getElementById("empDetail");
+  detail.classList.add("hidden");
+  detail.innerHTML = "";
+}
+
+document.getElementById("empSearch").addEventListener("keydown", e => { if (e.key === "Enter") searchEmployee(); });
 </script>
 </body>
 </html>
