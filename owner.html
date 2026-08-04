@@ -34,8 +34,11 @@
         <button class="nav-item" onclick="showTab('balance')">
           <span class="nav-icon">📊</span> Balance Overview
         </button>
-        <button class="nav-item" onclick="showTab('history')">
+       <button class="nav-item" onclick="showTab('history')">
           <span class="nav-icon">📋</span> All Requests
+        </button>
+        <button class="nav-item" onclick="showTab('empsearch')">
+          <span class="nav-icon">🔍</span> Employee History
         </button>
       </nav>
     </aside>
@@ -153,6 +156,20 @@
         <div id="tab-history" class="tab-content">
           <div id="historyTable" class="table-wrap">
             <div class="loading-msg">Loading...</div>
+          </div>
+        </div>
+        <!-- ======================== TAB: EMPLOYEE SEARCH ======================== -->
+        <div id="tab-empsearch" class="tab-content">
+          <div class="section-card">
+            <h2 class="section-title">Employee Search — Advance & Deposit History</h2>
+            <p class="section-desc">Employee ID ya naam se search karo — poori advance aur recovery history dekho.</p>
+            <div class="emp-search-row">
+              <input list="empList" id="empSearch" class="form-input" placeholder="Employee ID ya naam type karo..." autocomplete="off" />
+              <datalist id="empList"></datalist>
+              <button class="btn-primary" onclick="searchEmployee()">Search</button>
+              <button class="btn-secondary" onclick="clearEmpSearch()">Clear</button>
+            </div>
+            <div id="empDetail" class="emp-detail hidden"></div>
           </div>
         </div>
 
