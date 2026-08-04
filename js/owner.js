@@ -22,7 +22,8 @@ async function loadAll() {
     loadPendingRequests(),
     loadActiveAdvances(),
     loadBalance(),
-    loadAllRequests()
+    loadAllRequests(),
+    buildEmpList()
   ]);
   // Restore selected employee after reload
   if (selectedEmp) {
@@ -39,7 +40,8 @@ const TAB_TITLES = {
   pending:   "Pending Requests",
   recovery:  "Recovery Entry",
   balance:   "Balance Overview",
-  history:   "All Requests"
+  history:   "All Requests",
+  empsearch: "Employee History"
 };
 
 function showTab(name) {
@@ -47,7 +49,7 @@ function showTab(name) {
   document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
   document.getElementById("tab-" + name).classList.add("active");
   document.querySelectorAll(".nav-item")[
-    ["dashboard","pending","recovery","balance","history"].indexOf(name)
+    ["dashboard","pending","recovery","balance","history","empsearch"].indexOf(name)
   ].classList.add("active");
   document.getElementById("pageTitle").textContent = TAB_TITLES[name];
 }
@@ -445,4 +447,123 @@ function showToast(msg, type = "") {
 
 document.getElementById("approveModal").addEventListener("click", function(e) {
   if (e.target === this) closeModal();
+});
+
+// =============================================
+// EMPLOYEE SEARCH TAB
+// =============================================
+let EMP_ROWS = [];
+
+// Balance data se datalist bharo (loadBalance ke saath refresh hota rahega)
+async function buildEmpList() {
+  try {
+    const res  = await fetch(GAS_URL + "?action=getBalance");
+    const data = await res.json();
+    if (!data.success) return;
+    EMP_ROWS = data.data || [];
+    const dl = document.getElementById("empList");
+    if (dl) dl.innerHTML = EMP_ROWS.map(r =>
+      `<option value="${r.empId} — ${r.empName}"></option>`).join("");
+  } catch (err) {}
+}
+
+function resolveEmpId(raw) {
+  raw = (raw || "").trim();
+  if (!raw) return null;
+  const first = raw.split("—")[0].trim();
+  let row = EMP_ROWS.find(r => String(r.empId).trim().toLowerCase() === first.toLowerCase());
+  if (row) return row.empId;
+  row = EMP_ROWS.find(r => String(r.empId).trim().toLowerCase() === raw.toLowerCase());
+  if (row) return row.empId;
+  row = EMP_ROWS.find(r => String(r.empName).trim().toLowerCase() === raw.toLowerCase());
+  if (row) return row.empId;
+  row = EMP_ROWS.find(r => String(r.empName).toLowerCase().includes(raw.toLowerCase()));
+  return row ? row.empId : null;
+}
+
+async function searchEmployee() {
+  const empId = resolveEmpId(document.getElementById("empSearch").value);
+  if (!empId) { showToast("Employee nahi mila.", "error"); return; }
+  const detail = document.getElementById("empDetail");
+  detail.classList.remove("hidden");
+  detail.innerHTML = `<div class="loading-msg">Loading history...</div>`;
+  try {
+    const res  = await fetch(GAS_URL + "?action=getEmployeeDetail&empId=" + encodeURIComponent(empId));
+    const data = await res.json();
+    if (!data.success) { showToast("History load nahi hui.", "error"); return; }
+    renderEmpDetail(data);
+  } catch (err) {
+    showToast("Server error.", "error");
+    detail.innerHTML = `<div class="loading-msg">Error loading history.</div>`;
+  }
+}
+
+function renderEmpDetail(d) {
+  const s = d.summary || {}, reqs = d.requests || [], recs = d.recovery || [];
+  const detail = document.getElementById("empDetail");
+
+  const summaryHTML = `
+    <div class="emp-summary">
+      <div class="box"><div class="l">Employee</div><div class="v">${s.empName || "—"}</div></div>
+      <div class="box"><div class="l">Emp ID</div><div class="v">${s.empId || "—"}</div></div>
+      <div class="box"><div class="l">Department</div><div class="v">${s.dept || "—"}</div></div>
+      <div class="box"><div class="l">Total Advance</div><div class="v">₹${fmtNum(s.totalTaken)}</div></div>
+      <div class="box"><div class="l">Recovered</div><div class="v">₹${fmtNum(s.totalRecovered)}</div></div>
+      <div class="box"><div class="l">Balance Due</div><div class="v" style="color:${(parseFloat(s.balanceDue)||0)>0?'var(--red,#e02424)':'var(--green,#0e9f6e)'}">₹${fmtNum(s.balanceDue)}</div></div>
+    </div>`;
+
+  const pill = st => {
+    st = String(st || "").trim();
+    if (st === "Approved")         return `<span class="pill pill-approved">Approved</span>`;
+    if (st === "Partial Approved") return `<span class="pill pill-partial">Partial</span>`;
+    if (st === "Rejected")         return `<span class="pill pill-rejected">Rejected</span>`;
+    return `<span class="pill pill-pending">Pending</span>`;
+  };
+
+  let advHTML = `<div class="detail-section"><h4>💰 Advance Liya (Requests)</h4>`;
+  if (reqs.length) {
+    advHTML += `<div class="table-wrap"><table class="data-table"><thead><tr>
+      <th>Req ID</th><th>Date</th><th>Requested</th><th>Approved</th><th>Status</th><th>Reason</th>
+      </tr></thead><tbody>` +
+      reqs.map(r => `<tr>
+        <td>${r.requestId}</td>
+        <td>${formatDate(r.timestamp)}</td>
+        <td>₹${fmtNum(r.amountRequested)}</td>
+        <td>${(r.approvedAmount !== "" && r.approvedAmount != null) ? "₹" + fmtNum(r.approvedAmount) : "—"}</td>
+        <td>${pill(r.status)}</td>
+        <td style="max-width:200px;white-space:normal;font-size:12px">${r.reason || "—"}</td>
+      </tr>`).join("") + `</tbody></table></div>`;
+  } else { advHTML += `<div class="loading-msg">Koi advance request nahi.</div>`; }
+  advHTML += `</div>`;
+
+  let depHTML = `<div class="detail-section"><h4>✅ Deposit / Recovery</h4>`;
+  if (recs.length) {
+    depHTML += `<div class="table-wrap"><table class="data-table"><thead><tr>
+      <th>Rec ID</th><th>Date</th><th>Amount Paid</th><th>Payment Type</th><th>Against Req</th><th>Remarks</th>
+      </tr></thead><tbody>` +
+      recs.map(r => `<tr>
+        <td>${r.recoveryId}</td>
+        <td>${formatDate(r.date)}</td>
+        <td>₹${fmtNum(r.amountPaid)}</td>
+        <td>${r.paymentType || "—"}</td>
+        <td>${r.requestId || "—"}</td>
+        <td style="max-width:200px;white-space:normal;font-size:12px">${r.remarks || "—"}</td>
+      </tr>`).join("") + `</tbody></table></div>`;
+  } else { depHTML += `<div class="loading-msg">Koi deposit nahi hua abhi.</div>`; }
+  depHTML += `</div>`;
+
+  detail.innerHTML = summaryHTML + advHTML + depHTML;
+}
+
+function clearEmpSearch() {
+  document.getElementById("empSearch").value = "";
+  const detail = document.getElementById("empDetail");
+  detail.classList.add("hidden");
+  detail.innerHTML = "";
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && document.getElementById("tab-empsearch")?.classList.contains("active")) {
+    searchEmployee();
+  }
 });
