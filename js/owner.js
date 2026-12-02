@@ -237,7 +237,7 @@ async function loadActiveAdvances() {
     const select = document.getElementById("recoveryEmpSelect");
     select.innerHTML = `<option value="">-- Select Employee --</option>`;
     activeAdvances.forEach(emp => {
-      select.innerHTML += `<option value="${emp.empId}">${emp.empName} — ₹${fmtNum(emp.balanceDue)} pending</option>`;
+      select.innerHTML += `<option value="${emp.empId}">${emp.empId} — ${emp.empName} — ₹${fmtNum(emp.balanceDue)} pending</option>`;
     });
 
     if (activeAdvances.length === 0) {
