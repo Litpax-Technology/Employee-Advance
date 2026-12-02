@@ -90,6 +90,12 @@
             <h2 class="section-title">Recovery Entry</h2>
             <p class="section-desc">Only employees with pending balance will appear here.</p>
 
+            <div class="mode-toggle">
+              <button class="mode-btn active" data-mode="single" onclick="setRecoveryMode('single')">Single</button>
+              <button class="mode-btn" data-mode="bulk" onclick="setRecoveryMode('bulk')">Bulk</button>
+            </div>
+
+            <div id="recoverySingle">
             <div class="form-group">
               <label class="form-label">Select Employee <span class="req">*</span></label>
               <select id="recoveryEmpSelect" class="form-input form-select" onchange="onEmpSelected()">
@@ -145,6 +151,24 @@
               </div>
 
               <button class="btn-primary" onclick="submitRecovery()">✅ Record Recovery</button>
+            </div>
+            </div><!-- /recoverySingle -->
+
+            <div id="recoveryBulk" class="hidden">
+              <div class="bulk-toolbar">
+                <div class="bulk-tool">
+                  <label class="form-label">Sab ka Payment Type</label>
+                  <select id="bulkPayTypeAll" class="form-input form-select" onchange="applyPayTypeAll()">
+                    <option value="Salary Deduct">💼 Salary Deduct</option>
+                    <option value="Cash">💵 Cash</option>
+                  </select>
+                </div>
+                <button class="btn-secondary" onclick="fillFullBalance()">⤵ Ticked rows me full balance</button>
+                <div class="bulk-total">Total: <strong id="bulkTotal">₹0</strong> <span id="bulkCount" class="field-hint"></span></div>
+              </div>
+              <div id="bulkTable" class="table-wrap"></div>
+              <div id="bulkError" class="bulk-error"></div>
+              <button id="bulkSubmitBtn" class="btn-primary" onclick="submitBulkRecovery()" disabled>✅ Record All</button>
             </div>
           </div>
         </div>
