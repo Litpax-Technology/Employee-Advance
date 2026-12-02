@@ -4,7 +4,7 @@
 // =============================================
 
 const CONFIG = {
-  GAS_URL: "https://script.google.com/macros/s/AKfycbyx4rT1fNmSHyIxY825xrTN0Shm8szFhm5c84xJRCoqLEN7MJBHDErezSiPMOkNdG5f/exec",  // ← Sirf yahan URL daalo
+  GAS_URL: "https://script.google.com/macros/s/AKfycbwl8U4tuPUsIiuR6g8tysI8N2CKEIXi13SIcKUU7y8kG_1uQpeMhsDW8Spn5CX22lew/exec",  // ← Sirf yahan URL daalo
   COMPANY_NAME: "Litpax Technology Pvt. Ltd.",
   SYSTEM_NAME: "Employee Advance System",
 };
