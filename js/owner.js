@@ -243,6 +243,7 @@ async function loadActiveAdvances() {
     if (activeAdvances.length === 0) {
       select.innerHTML = `<option value="">✅ No pending balance</option>`;
     }
+    if (isBulkOpen()) renderBulkTable();
   } catch (err) {}
 }
 
@@ -325,6 +326,159 @@ async function submitRecovery() {
     showToast("Server error. Try again.", "error");
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = "✅ Record Recovery"; }
+  }
+}
+
+// =============================================
+// BULK RECOVERY
+// =============================================
+function setRecoveryMode(mode) {
+  document.getElementById("recoverySingle").classList.toggle("hidden", mode !== "single");
+  document.getElementById("recoveryBulk").classList.toggle("hidden", mode !== "bulk");
+  document.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  if (mode === "bulk") renderBulkTable();
+}
+
+function isBulkOpen() {
+  const el = document.getElementById("recoveryBulk");
+  return el && !el.classList.contains("hidden");
+}
+
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderBulkTable() {
+  const box = document.getElementById("bulkTable");
+  if (!activeAdvances.length) {
+    box.innerHTML = `<div class="empty-state"><span class="empty-icon">✅</span>No pending balance.</div>`;
+    updateBulkTotal();
+    return;
+  }
+  const defType = document.getElementById("bulkPayTypeAll").value;
+  box.innerHTML = `
+    <table class="data-table bulk-table">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="bulkCheckAll" onchange="toggleAllBulk(this.checked)" /></th>
+          <th>Emp ID</th><th>Name</th><th>Balance Due</th>
+          <th>Amount (₹)</th><th>Payment Type</th><th>Remarks</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${activeAdvances.map((e, i) => `
+          <tr data-idx="${i}">
+            <td><input type="checkbox" class="bulk-check" /></td>
+            <td><strong>${escHtml(e.empId)}</strong></td>
+            <td>${escHtml(e.empName)}</td>
+            <td class="bal-due">₹${fmtNum(e.balanceDue)}</td>
+            <td><input type="number" class="form-input bulk-amt" min="1" placeholder="0" oninput="updateBulkTotal()" /></td>
+            <td>
+              <select class="form-input form-select bulk-type">
+                <option value="Salary Deduct" ${defType === "Salary Deduct" ? "selected" : ""}>Salary Deduct</option>
+                <option value="Cash" ${defType === "Cash" ? "selected" : ""}>Cash</option>
+              </select>
+            </td>
+            <td><input type="text" class="form-input bulk-remarks" placeholder="Optional..." /></td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+  updateBulkTotal();
+}
+
+function toggleAllBulk(checked) {
+  document.querySelectorAll(".bulk-check").forEach(c => c.checked = checked);
+}
+
+function applyPayTypeAll() {
+  const v = document.getElementById("bulkPayTypeAll").value;
+  document.querySelectorAll(".bulk-type").forEach(s => s.value = v);
+}
+
+function fillFullBalance() {
+  const rows = [...document.querySelectorAll(".bulk-table tbody tr")].filter(tr => tr.querySelector(".bulk-check").checked);
+  if (!rows.length) { showToast("Pehle employees tick karo.", "error"); return; }
+  rows.forEach(tr => {
+    const emp = activeAdvances[tr.dataset.idx];
+    tr.querySelector(".bulk-amt").value = parseFloat(emp.balanceDue) || 0;
+  });
+  updateBulkTotal();
+}
+
+// Validate + total — har input change pe chalta hai
+function updateBulkTotal() {
+  let total = 0, count = 0;
+  const errors = [];
+
+  document.querySelectorAll(".bulk-table tbody tr").forEach(tr => {
+    const emp = activeAdvances[tr.dataset.idx];
+    const raw = tr.querySelector(".bulk-amt").value.trim();
+    const amt = parseFloat(raw);
+    let bad = false;
+
+    if (raw !== "") {
+      if (!(amt > 0)) { bad = true; errors.push(`${emp.empId}: amount galat`); }
+      else if (amt > parseFloat(emp.balanceDue)) { bad = true; errors.push(`${emp.empId}: balance ₹${fmtNum(emp.balanceDue)} se zyada`); }
+      else { total += amt; count++; }
+    }
+    tr.classList.toggle("row-error", bad);
+  });
+
+  document.getElementById("bulkTotal").textContent = "₹" + fmtNum(total);
+  document.getElementById("bulkCount").textContent = count ? `(${count} employees)` : "";
+  document.getElementById("bulkError").textContent = errors.join(" | ");
+  document.getElementById("bulkSubmitBtn").disabled = errors.length > 0 || count === 0;
+  return { total, count, ok: errors.length === 0 };
+}
+
+function getBulkEntries() {
+  const entries = [];
+  document.querySelectorAll(".bulk-table tbody tr").forEach(tr => {
+    const raw = tr.querySelector(".bulk-amt").value.trim();
+    if (raw === "") return;
+    const emp = activeAdvances[tr.dataset.idx];
+    entries.push({
+      empId:       String(emp.empId),
+      amount:      parseFloat(raw),
+      paymentType: tr.querySelector(".bulk-type").value,
+      remarks:     tr.querySelector(".bulk-remarks").value.trim()
+    });
+  });
+  return entries;
+}
+
+async function submitBulkRecovery() {
+  const { total, count, ok } = updateBulkTotal();
+  if (!ok || !count) return;
+  if (!confirm(`${count} employees ki recovery, total ₹${fmtNum(total)} — record karein?`)) return;
+
+  const btn = document.getElementById("bulkSubmitBtn");
+  btn.disabled = true; btn.textContent = "Recording...";
+
+  try {
+    const res = await fetch(GAS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ action: "addRecoveryBulk", entries: getBulkEntries() })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      let msg = `✅ ${data.count} entries recorded — ₹${fmtNum(data.total)}`;
+      if (data.cleared && data.cleared.length) msg += ` | 🎉 Clear: ${data.cleared.join(", ")}`;
+      showToast(msg, "success");
+      await loadAll();          // loadActiveAdvances bulk table ko fresh render kar dega
+    } else {
+      const extra = data.errors && data.errors.length ? " — " + data.errors.join(" | ") : "";
+      showToast("Error: " + (data.error || "Something went wrong.") + extra, "error");
+    }
+  } catch (err) {
+    showToast("Server error. Try again.", "error");
+  } finally {
+    btn.textContent = "✅ Record All";
+    updateBulkTotal();
   }
 }
 
