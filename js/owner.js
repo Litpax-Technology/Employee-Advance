@@ -260,6 +260,7 @@ function onEmpSelected() {
   const emp = activeAdvances.find(e => String(e.empId).trim() === String(empId).trim());
   if (!emp) return;
 
+  document.getElementById("balEmpId").textContent     = emp.empId + " — " + emp.empName;
   document.getElementById("balTaken").textContent     = "₹" + fmtNum(emp.totalTaken);
   document.getElementById("balRecovered").textContent = "₹" + fmtNum(emp.totalRecovered);
   document.getElementById("balDue").textContent       = "₹" + fmtNum(emp.balanceDue);
